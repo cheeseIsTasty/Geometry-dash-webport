@@ -1,5 +1,5 @@
 <div align="center">
-
+#credits to alexbloops for some files
 # Geometry Dash Web Port
 
 **An unofficial, browser-based loader for a Geometry Dash web port.**
@@ -28,7 +28,7 @@ No installs. No downloads. Just open the page and play.
 - **Auto-deploys** to GitHub Pages on every push
 - **Configurable**: change what loads by editing one JSON file
 
-## Play
+## Play 
 
 Open **https://cheeseistasty.github.io/Geometry-dash-webport/** in any modern desktop browser (Chrome, Edge, Firefox, Safari).
 
