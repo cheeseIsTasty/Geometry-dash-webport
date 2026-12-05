@@ -2,7 +2,6 @@
   const label = document.getElementById("loading");
   const canvas = document.getElementById("game");
   const setText = (t) => { if (label) label.textContent = t; };
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   let config;
   try {
@@ -64,7 +63,6 @@
   const wasmUrl = URL.createObjectURL(wasmBlob);
   const dataUrl = URL.createObjectURL(dataBlob);
 
-  // Serve merged blobs to fetch() and XHR requests from gd_web.js
   const realFetch = window.fetch.bind(window);
   window.fetch = (input, init) => {
     const url = typeof input === "string" ? input : input.url;
@@ -88,20 +86,10 @@
       if (file.endsWith(".wasm")) return wasmUrl;
       if (file.endsWith(".data")) return dataUrl;
       return urlFor(file);
-    },
-    onRuntimeInitialized: async () => {
-      setText("Port by Bog — Made by Death Corridor");
-      await sleep(2500);
-      if (label) label.style.display = "none";
-      if (canvas) {
-        canvas.style.display = "block";
-        canvas.style.visibility = "visible";
-      }
     }
   };
 
-  // Fetch gd_web.js and run it right after showing your credit text
-  setText("Port by Bog — Made by Death Corridor");
+  setText("Starting engine...");
   for (const src of config.scripts || []) {
     try {
       const res = await fetch(urlFor(src));
@@ -114,5 +102,11 @@
       console.error(e);
       return setText("Failed to load script: " + e.message);
     }
+  }
+
+  if (label) label.style.display = "none";
+  if (canvas) {
+    canvas.style.display = "block";
+    canvas.style.visibility = "visible";
   }
 })();
