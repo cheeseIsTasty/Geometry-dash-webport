@@ -40,6 +40,8 @@
   };
   updateProgress();
 
+  const partStore = {}; // filename -> ArrayBuffer
+
   async function downloadPart(path, idx) {
     const res = await fetch(urlFor(path));
     if (!res.ok) throw new Error(`${path} (HTTP ${res.status})`);
@@ -57,42 +59,62 @@
       updateProgress();
     }
 
+    const buf = await new Blob(chunks).arrayBuffer();
+    const fileName = path.split("/").pop();
+    partStore[fileName] = buf;
     progress[idx] = 1;
     updateProgress();
-    return new Blob(chunks);
   }
 
-  let wasmBlob, dataBlob;
   try {
-    const blobs = await Promise.all(allParts.map((p, i) => downloadPart(p, i)));
-    wasmBlob = new Blob(blobs.slice(0, wasmParts.length), { type: "application/wasm" });
-    dataBlob = new Blob(blobs.slice(wasmParts.length), { type: "application/octet-stream" });
+    await Promise.all(allParts.map((p, i) => downloadPart(p, i)));
   } catch (e) {
     showError("Asset error: " + e.message);
     return setText("Failed to load: " + e.message);
   }
 
-  const wasmUrl = URL.createObjectURL(wasmBlob);
-  const dataUrl = URL.createObjectURL(dataBlob);
-
+  // Intercept fetch() for any .part file and serve from memory immediately
   const realFetch = window.fetch.bind(window);
   window.fetch = (input, init) => {
     const url = typeof input === "string" ? input : input.url;
-    if (url.endsWith("gd_web.wasm")) return realFetch(wasmUrl, init);
-    if (url.endsWith("gd_web.data")) return realFetch(dataUrl, init);
+    const fileName = url.split("?")[0].split("/").pop();
+    if (partStore[fileName]) {
+      return Promise.resolve(new Response(partStore[fileName], {
+        status: 200,
+        headers: { "Content-Type": "application/octet-stream" }
+      }));
+    }
     return realFetch(input, init);
   };
 
+  // Intercept XHR for any .part file and serve from memory immediately
   const realOpen = XMLHttpRequest.prototype.open;
+  const realSend = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.open = function (method, url, ...rest) {
     if (typeof url === "string") {
-      if (url.endsWith("gd_web.wasm")) url = wasmUrl;
-      else if (url.endsWith("gd_web.data")) url = dataUrl;
+      const fileName = url.split("?")[0].split("/").pop();
+      if (partStore[fileName]) {
+        this._cachedBuf = partStore[fileName];
+      }
     }
     return realOpen.call(this, method, url, ...rest);
   };
+  XMLHttpRequest.prototype.send = function (...args) {
+    if (this._cachedBuf) {
+      Object.defineProperty(this, "readyState", { value: 4 });
+      Object.defineProperty(this, "status", { value: 200 });
+      Object.defineProperty(this, "response", { value: this._cachedBuf });
+      Object.defineProperty(this, "responseText", { value: "" });
+      setTimeout(() => {
+        if (this.onreadystatechange) this.onreadystatechange();
+        if (this.onload) this.onload();
+      }, 0);
+      return;
+    }
+    return realSend.apply(this, args);
+  };
 
-  // Alias getElementById("canvas") to #game in case gd_web.js looks for "canvas"
+  // Alias getElementById("canvas") to #game
   const origGetById = document.getElementById.bind(document);
   document.getElementById = (id) => (id === "canvas" ? canvas : origGetById(id));
 
@@ -101,11 +123,7 @@
     printErr: (text) => {
       if (text && !text.includes("Calling stub")) showError("Engine: " + text);
     },
-    locateFile: (file) => {
-      if (file.endsWith(".wasm")) return wasmUrl;
-      if (file.endsWith(".data")) return dataUrl;
-      return urlFor(file);
-    }
+    locateFile: (file) => urlFor(file)
   };
 
   setText("Starting engine...");
