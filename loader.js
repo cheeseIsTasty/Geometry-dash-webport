@@ -1,62 +1,113 @@
-(async function initGame() {
-  const statusEl = document.getElementById("status"); // Optional loading text element
+(async () => {
+  const label = document.getElementById("loading");
+  const canvas = document.getElementById("game");
+  const setText = (t) => { if (label) label.textContent = t; };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  function updateStatus(msg) {
-    console.log(msg);
-    if (statusEl) statusEl.textContent = msg;
+  let config;
+  try {
+    const r = await fetch("config.json", { cache: "no-cache" });
+    if (!r.ok) throw new Error(r.status);
+    config = await r.json();
+  } catch (e) {
+    return setText("Failed to load config.json");
   }
 
+  const base = config.baseUrl || "./";
+  const urlFor = (p) => (/^https?:\/\//.test(p) ? p : base + p);
+
+  const wasmParts = config.wasmParts || [];
+  const dataParts = config.dataParts || [];
+  const allParts = [...wasmParts, ...dataParts];
+  const progress = new Array(allParts.length).fill(0);
+
+  const updateProgress = () => {
+    const pct = allParts.length
+      ? Math.floor((progress.reduce((a, b) => a + b, 0) / allParts.length) * 100)
+      : 100;
+    setText(`Loading assets (${pct}%)`);
+  };
+  updateProgress();
+
+  async function downloadPart(path, idx) {
+    const res = await fetch(urlFor(path));
+    if (!res.ok) throw new Error(`${path} (${res.status})`);
+    const total = Number(res.headers.get("content-length")) || 0;
+    const reader = res.body.getReader();
+    const chunks = [];
+    let got = 0;
+
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      got += value.length;
+      progress[idx] = total ? Math.min(got / total, 0.99) : 0.5;
+      updateProgress();
+    }
+
+    progress[idx] = 1;
+    updateProgress();
+    return new Blob(chunks);
+  }
+
+  let wasmBlob, dataBlob;
   try {
-    // 1. Load config.json
-    updateStatus("Loading configuration...");
-    const configRes = await fetch("./config.json");
-    if (!configRes.ok) throw new Error(`Failed to load config.json (${configRes.status})`);
-    const config = await configRes.json();
+    const blobs = await Promise.all(allParts.map((p, i) => downloadPart(p, i)));
+    wasmBlob = new Blob(blobs.slice(0, wasmParts.length), { type: "application/wasm" });
+    dataBlob = new Blob(blobs.slice(wasmParts.length), { type: "application/octet-stream" });
+  } catch (e) {
+    console.error(e);
+    return setText("Failed to load: " + e.message);
+  }
 
-    // 2. Fetch game/assets.pak as an ArrayBuffer
-    updateStatus("Downloading game/assets.pak...");
-    const assetsRes = await fetch(config.paths.assets);
-    if (!assetsRes.ok) throw new Error(`Failed to fetch ${config.paths.assets} (${assetsRes.status})`);
-    const assetsBuffer = await assetsRes.arrayBuffer();
+  const wasmUrl = URL.createObjectURL(wasmBlob);
+  const dataUrl = URL.createObjectURL(dataBlob);
 
-    // 3. Fetch game.wasm as an ArrayBuffer
-    updateStatus("Downloading game.wasm...");
-    const wasmRes = await fetch(config.paths.wasm);
-    if (!wasmRes.ok) throw new Error(`Failed to fetch ${config.paths.wasm} (${wasmRes.status})`);
-    const wasmBuffer = await wasmRes.arrayBuffer();
+  const realFetch = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url.endsWith("gd_web.wasm")) return realFetch(wasmUrl, init);
+    if (url.endsWith("gd_web.data")) return realFetch(dataUrl, init);
+    return realFetch(input, init);
+  };
 
-    // 4. Configure the global Module object before game.js executes
-    window.Module = {
-      canvas: document.getElementById(config.canvasId || "canvas"),
-      wasmBinary: wasmBuffer,
-      preRun: [
-        function () {
-          // Mount assets.pak into the virtual filesystem so game.js can read it
-          if (typeof FS !== "undefined") {
-            FS.mkdir("/game");
-            FS.writeFile("/game/assets.pak", new Uint8Array(assetsBuffer));
-          }
-        }
-      ],
-      print: (text) => console.log("[GD]", text),
-      printErr: (text) => console.error("[GD Error]", text),
-      onRuntimeInitialized: () => {
-        updateStatus("Ready!");
-      }
-    };
+  const realOpen = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+    if (typeof url === "string") {
+      if (url.endsWith("gd_web.wasm")) url = wasmUrl;
+      else if (url.endsWith("gd_web.data")) url = dataUrl;
+    }
+    return realOpen.call(this, method, url, ...rest);
+  };
 
-    // 5. Dynamically load game.js
-    updateStatus("Starting engine...");
-    const script = document.createElement("script");
-    script.src = config.paths.engine;
-    script.async = true;
-    script.onerror = () => {
-      throw new Error(`Failed to load script: ${config.paths.engine}`);
-    };
-    document.body.appendChild(script);
+  window.Module = {
+    canvas: canvas,
+    locateFile: (file) => {
+      if (file.endsWith(".wasm")) return wasmUrl;
+      if (file.endsWith(".data")) return dataUrl;
+      return urlFor(file);
+    },
+    onRuntimeInitialized: async () => {
+      setText("Port by Bog — Made by Death Corridor");
+      await sleep(2500);
+      if (label) label.style.display = "none";
+      if (canvas) canvas.style.display = "block";
+    }
+  };
 
-  } catch (err) {
-    updateStatus(`Error: ${err.message}`);
-    console.error(err);
+  for (const src of config.scripts || []) {
+    try {
+      await new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = urlFor(src);
+        s.onload = resolve;
+        s.onerror = () => reject(new Error(src));
+        document.body.appendChild(s);
+      });
+    } catch (e) {
+      console.error(e);
+      return setText("Failed to load script: " + e.message);
+    }
   }
 })();
