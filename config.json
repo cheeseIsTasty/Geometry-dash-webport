@@ -1,5 +1,5 @@
 {
-  "baseUrl": "https://githubusercontent.com/AlexBoops/gdport-updated/main/",
+  "baseUrl": "./",
   "wasmParts": [
     "gd_web.wasm.part1",
     "gd_web.wasm.part2",
@@ -20,7 +20,9 @@
     "gd_web.data.part11",
     "gd_web.data.part12",
     "gd_web.data.part13",
-    "gd_web.data.part14"
+    "gd_web.data.part14",
+    "gd_web.data.part15",
+    "gd_web.data.part16"
   ],
   "scripts": [
     "gd_web.js"
