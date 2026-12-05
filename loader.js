@@ -64,20 +64,30 @@
     partStore[fileName] = buf;
     progress[idx] = 1;
     updateProgress();
+    return buf;
   }
 
+  let wasmBinary;
   try {
-    await Promise.all(allParts.map((p, i) => downloadPart(p, i)));
+    const buffers = await Promise.all(allParts.map((p, i) => downloadPart(p, i)));
+    // Merge the 4 wasm chunks into one ArrayBuffer for Module.wasmBinary
+    wasmBinary = await new Blob(buffers.slice(0, wasmParts.length)).arrayBuffer();
   } catch (e) {
     showError("Asset error: " + e.message);
     return setText("Failed to load: " + e.message);
   }
 
-  // Intercept fetch() for any .part file and serve from memory immediately
+  // Intercept fetch() for any .part file or gd_web.wasm
   const realFetch = window.fetch.bind(window);
   window.fetch = (input, init) => {
     const url = typeof input === "string" ? input : input.url;
     const fileName = url.split("?")[0].split("/").pop();
+    if (fileName === "gd_web.wasm") {
+      return Promise.resolve(new Response(wasmBinary, {
+        status: 200,
+        headers: { "Content-Type": "application/wasm" }
+      }));
+    }
     if (partStore[fileName]) {
       return Promise.resolve(new Response(partStore[fileName], {
         status: 200,
@@ -87,7 +97,7 @@
     return realFetch(input, init);
   };
 
-  // Intercept XHR for any .part file and serve from memory immediately
+  // Intercept XHR for any .part file
   const realOpen = XMLHttpRequest.prototype.open;
   const realSend = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.open = function (method, url, ...rest) {
@@ -120,6 +130,7 @@
 
   window.Module = {
     canvas: canvas,
+    wasmBinary: wasmBinary,
     printErr: (text) => {
       if (text && !text.includes("Calling stub")) showError("Engine: " + text);
     },
