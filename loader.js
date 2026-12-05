@@ -92,7 +92,7 @@
       setText("Port by Bog — Made by Death Corridor");
       await sleep(2500);
       if (label) label.style.display = "none";
-      if (canvas) canvas.style.display = "block";
+      if (canvas) canvas.style.visibility = "visible";
     }
   };
 
