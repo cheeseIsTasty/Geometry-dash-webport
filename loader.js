@@ -67,17 +67,17 @@
     return buf;
   }
 
-  let wasmBinary;
+  let wasmBinary, dataBinary;
   try {
     const buffers = await Promise.all(allParts.map((p, i) => downloadPart(p, i)));
-    // Merge the 4 wasm chunks into one ArrayBuffer for Module.wasmBinary
     wasmBinary = await new Blob(buffers.slice(0, wasmParts.length)).arrayBuffer();
+    dataBinary = await new Blob(buffers.slice(wasmParts.length)).arrayBuffer();
   } catch (e) {
     showError("Asset error: " + e.message);
     return setText("Failed to load: " + e.message);
   }
 
-  // Intercept fetch() for any .part file or gd_web.wasm
+  // Intercept fetch() for gd_web.wasm, gd_web.data, or any .part file
   const realFetch = window.fetch.bind(window);
   window.fetch = (input, init) => {
     const url = typeof input === "string" ? input : input.url;
@@ -86,6 +86,12 @@
       return Promise.resolve(new Response(wasmBinary, {
         status: 200,
         headers: { "Content-Type": "application/wasm" }
+      }));
+    }
+    if (fileName === "gd_web.data") {
+      return Promise.resolve(new Response(dataBinary, {
+        status: 200,
+        headers: { "Content-Type": "application/octet-stream" }
       }));
     }
     if (partStore[fileName]) {
@@ -97,13 +103,15 @@
     return realFetch(input, init);
   };
 
-  // Intercept XHR for any .part file
+  // Intercept XHR for gd_web.data or any .part file
   const realOpen = XMLHttpRequest.prototype.open;
   const realSend = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.open = function (method, url, ...rest) {
     if (typeof url === "string") {
       const fileName = url.split("?")[0].split("/").pop();
-      if (partStore[fileName]) {
+      if (fileName === "gd_web.data") {
+        this._cachedBuf = dataBinary;
+      } else if (partStore[fileName]) {
         this._cachedBuf = partStore[fileName];
       }
     }
@@ -111,26 +119,33 @@
   };
   XMLHttpRequest.prototype.send = function (...args) {
     if (this._cachedBuf) {
+      const buf = this._cachedBuf;
       Object.defineProperty(this, "readyState", { value: 4 });
       Object.defineProperty(this, "status", { value: 200 });
-      Object.defineProperty(this, "response", { value: this._cachedBuf });
+      Object.defineProperty(this, "response", { value: buf });
       Object.defineProperty(this, "responseText", { value: "" });
       setTimeout(() => {
         if (this.onreadystatechange) this.onreadystatechange();
         if (this.onload) this.onload();
+        if (this.onloadend) this.onloadend();
       }, 0);
       return;
     }
     return realSend.apply(this, args);
   };
 
-  // Alias getElementById("canvas") to #game
   const origGetById = document.getElementById.bind(document);
   document.getElementById = (id) => (id === "canvas" ? canvas : origGetById(id));
 
   window.Module = {
     canvas: canvas,
     wasmBinary: wasmBinary,
+    print: (text) => {
+      console.log("[GD]", text);
+      if (text && /error|fail|abort|unable|missing/i.test(text)) {
+        showError("Engine log: " + text);
+      }
+    },
     printErr: (text) => {
       if (text && !text.includes("Calling stub")) showError("Engine: " + text);
     },
