@@ -9,18 +9,39 @@
   #loading {
     position: fixed; inset: 0; display: flex;
     align-items: center; justify-content: center;
-    color: #fff; font: 20px/1 Arial, sans-serif; text-align: center;
+    color: #fff; font: 20px/1.4 Arial, sans-serif; text-align: center;
     background: #000; z-index: 10;
   }
   #game {
-    visibility: visible; position: fixed; inset: 0;
+    display: none; position: fixed; inset: 0;
     width: 100%; height: 100%; outline: none;
+  }
+  #err-box {
+    position: fixed; top: -220px; left: 50%; transform: translateX(-50%);
+    width: min(92vw, 540px); background: #2b0b0e; color: #ffd7d9;
+    border: 1px solid #f85149; border-radius: 10px; padding: 14px 16px;
+    font: 14px/1.4 monospace; z-index: 9999;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.7);
+    transition: top 0.35s ease; word-break: break-word;
+  }
+  #err-box.show { top: 16px; }
+  #err-actions { margin-top: 10px; display: flex; gap: 8px; }
+  #err-actions button {
+    background: #da3633; color: #fff; border: 0; border-radius: 6px;
+    padding: 6px 12px; font: 13px Arial, sans-serif; cursor: pointer;
   }
 </style>
 </head>
 <body>
+  <div id="err-box">
+    <div id="err-msg"></div>
+    <div id="err-actions">
+      <button onclick="navigator.clipboard.writeText(document.getElementById('err-msg').textContent); this.textContent='Copied!';">Copy Error</button>
+      <button onclick="document.getElementById('err-box').classList.remove('show')">Dismiss</button>
+    </div>
+  </div>
   <div id="loading">Loading assets (0%)</div>
   <canvas id="game" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
-  <script src="loader.js?v=10"></script>
+  <script src="loader.js?v=11"></script>
 </body>
 </html>
