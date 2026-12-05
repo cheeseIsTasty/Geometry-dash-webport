@@ -87,12 +87,6 @@
       if (file.endsWith(".wasm")) return wasmUrl;
       if (file.endsWith(".data")) return dataUrl;
       return urlFor(file);
-    },
-    onRuntimeInitialized: async () => {
-      setText("Port by Bog — Made by Death Corridor");
-      await sleep(2500);
-      if (label) label.style.display = "none";
-      if (canvas) canvas.style.visibility = "visible";
     }
   };
 
@@ -109,5 +103,14 @@
       console.error(e);
       return setText("Failed to load script: " + e.message);
     }
+  }
+
+  setText("Port by Bog — Made by Death Corridor");
+  await sleep(2500);
+  if (label) label.style.display = "none";
+  if (canvas) {
+    canvas.style.display = "block";
+    canvas.style.visibility = "visible";
+    canvas.focus();
   }
 })();
