@@ -64,6 +64,7 @@
   const wasmUrl = URL.createObjectURL(wasmBlob);
   const dataUrl = URL.createObjectURL(dataBlob);
 
+  // Serve merged blobs to fetch() and XHR requests from gd_web.js
   const realFetch = window.fetch.bind(window);
   window.fetch = (input, init) => {
     const url = typeof input === "string" ? input : input.url;
@@ -87,30 +88,31 @@
       if (file.endsWith(".wasm")) return wasmUrl;
       if (file.endsWith(".data")) return dataUrl;
       return urlFor(file);
+    },
+    onRuntimeInitialized: async () => {
+      setText("Port by Bog — Made by Death Corridor");
+      await sleep(2500);
+      if (label) label.style.display = "none";
+      if (canvas) {
+        canvas.style.display = "block";
+        canvas.style.visibility = "visible";
+      }
     }
   };
 
+  // Fetch gd_web.js and run it right after showing your credit text
+  setText("Port by Bog — Made by Death Corridor");
   for (const src of config.scripts || []) {
     try {
-      await new Promise((resolve, reject) => {
-        const s = document.createElement("script");
-        s.src = urlFor(src);
-        s.onload = resolve;
-        s.onerror = () => reject(new Error(src));
-        document.body.appendChild(s);
-      });
+      const res = await fetch(urlFor(src));
+      if (!res.ok) throw new Error(`${src} (${res.status})`);
+      const code = await res.text();
+      const s = document.createElement("script");
+      s.textContent = code;
+      document.body.appendChild(s);
     } catch (e) {
       console.error(e);
       return setText("Failed to load script: " + e.message);
     }
-  }
-
-  setText("Port by Bog — Made by Death Corridor");
-  await sleep(2500);
-  if (label) label.style.display = "none";
-  if (canvas) {
-    canvas.style.display = "block";
-    canvas.style.visibility = "visible";
-    canvas.focus();
   }
 })();
