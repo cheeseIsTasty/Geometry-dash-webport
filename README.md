@@ -1,5 +1,5 @@
 <div align="center">
-# credits to alexbloops for some files
+ credits to alexbloops for some files
 # Geometry Dash Web Port
 
 **An unofficial, browser-based loader for a Geometry Dash web port.**
