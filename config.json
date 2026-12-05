@@ -1,5 +1,5 @@
 {
-  "baseUrl": "https://githubusercontent.com",
+  "baseUrl": "https://githubusercontent.com/AlexBoops/gdport-updated/main/",
   "wasmParts": [
     "gd_web.wasm.part1",
     "gd_web.wasm.part2",
