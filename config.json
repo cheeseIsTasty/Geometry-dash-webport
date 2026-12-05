@@ -1,10 +1,28 @@
 {
-  "baseUrl": "",
-  "assets": [
-    "game/assets.pak",
-    "game/game.wasm"
+  "baseUrl": "https://githubusercontent.com",
+  "wasmParts": [
+    "gd_web.wasm.part1",
+    "gd_web.wasm.part2",
+    "gd_web.wasm.part3",
+    "gd_web.wasm.part4"
+  ],
+  "dataParts": [
+    "gd_web.data.part1",
+    "gd_web.data.part2",
+    "gd_web.data.part3",
+    "gd_web.data.part4",
+    "gd_web.data.part5",
+    "gd_web.data.part6",
+    "gd_web.data.part7",
+    "gd_web.data.part8",
+    "gd_web.data.part9",
+    "gd_web.data.part10",
+    "gd_web.data.part11",
+    "gd_web.data.part12",
+    "gd_web.data.part13",
+    "gd_web.data.part14"
   ],
   "scripts": [
-    "game/game.js"
+    "gd_web.js"
   ]
 }
